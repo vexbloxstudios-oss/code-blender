@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Code-Blender Engine</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #a4d3ee; font-family: sans-serif; }
+        canvas { display: block; }
+        #subtitle {
+            position: absolute; bottom: 15%; width: 100%; text-align: center;
+            font-family: 'Arial Black', sans-serif; font-size: 8vw; color: white;
+            text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+            pointer-events: none; display: none; z-index: 5;
+        }
+        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; background: rgba(0,0,0,0.5); padding: 10px; border-radius: 8px; color: white;}
+        button { padding: 10px; font-weight: bold; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div style="margin-bottom: 8px; font-size: 14px;">Status: <span id="status">Ready</span></div>
+        <button onclick="startRender()">▶ Play Scene</button>
+    </div>
+    <div id="subtitle"></div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+        // =====================================================================
+        // 👇 PASTE YOUR AI JSON SCRIPT HERE 👇
+        // =====================================================================
+        const SCENE_DATA = {
+            "camera": { "position": [0, 3, 10], "lookAt": [0, 1.5, 0] },
+            "duration": 5.0,
+            "scene": [
+                // Environment
+                { "group": "world", "shape": "box", "color": "#555555", "pos": [0, -0.1, 0], "scale": [20, 0.2, 20] },
+                // Character (Greedy Man)
+                { "group": "greedy", "shape": "box", "color": "#8B4513", "pos": [-0.3, 0.5, 0], "scale": [0.4, 1.0, 0.4] }, // Left Leg
+                { "group": "greedy", "shape": "box", "color": "#8B4513", "pos": [0.3, 0.5, 0], "scale": [0.4, 1.0, 0.4] },  // Right Leg
+                { "group": "greedy", "shape": "box", "color": "#8b1c1c", "pos": [0, 1.5, 0], "scale": [1.2, 1.5, 0.6] },   // Torso
+                { "group": "greedy", "shape": "box", "color": "#8b1c1c", "pos": [-0.8, 1.5, 0], "scale": [0.3, 1.3, 0.3] }, // Left Arm
+                { "group": "greedy", "shape": "box", "color": "#8b1c1c", "pos": [0.8, 1.5, 0], "scale": [0.3, 1.3, 0.3] },  // Right Arm
+                { "group": "greedy", "shape": "rounded_box", "color": "#fcdbb5", "pos": [0, 2.7, 0], "scale": [0.8, 0.8, 0.8], "face": "angry" }, // Head
+                { "group": "greedy", "shape": "rounded_box", "color": "#111111", "pos": [0, 3.1, -0.05], "scale": [0.85, 0.3, 0.85] }, // Hair
+                // Red Limousine
+                { "group": "car", "shape": "box", "color": "#ff0000", "pos": [4, 0.6, -2], "scale": [4, 1.2, 2] }
+            ],
+            "timeline": [
+                { "time": 0.0, "action": "subtitle", "text": "MINE!" },
+                { "time": 1.0, "action": "move_group", "target": "greedy", "offsetX": 3, "offsetZ": 2, "duration": 2.5 }
+            ]
+        };
+        // =====================================================================
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xa4d3ee);
+        
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(...SCENE_DATA.camera.position);
+        camera.lookAt(...SCENE_DATA.camera.lookAt);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); 
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // FACE TEXTURE GENERATOR
+        function createFaceTexture(type) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fcdbb5'; ctx.fillRect(0, 0, 512, 512);
+            ctx.strokeStyle = '#000'; ctx.fillStyle = '#000';
+            
+            if (type === "angry") {
+                ctx.lineWidth = 12;
+                ctx.beginPath(); ctx.moveTo(100, 150); ctx.lineTo(200, 200); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(412, 150); ctx.lineTo(312, 200); ctx.stroke();
+                ctx.beginPath(); ctx.arc(160, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(352, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(200, 400); ctx.lineTo(256, 360); ctx.lineTo(312, 400); ctx.stroke();
+            } else if (type === "smile") {
+                ctx.lineWidth = 10;
+                ctx.beginPath(); ctx.arc(160, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(352, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(256, 350, 60, 0, Math.PI); ctx.stroke();
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // UNIVERSAL BUILDER
+        const groups = {}; 
+
+        function buildShape(data) {
+            let geo;
+            if (data.shape === "box") geo = new THREE.BoxGeometry(...data.scale);
+            else if (data.shape === "rounded_box") geo = new RoundedBoxGeometry(data.scale[0], data.scale[1], data.scale[2], 4, 0.1);
+            else if (data.shape === "sphere") geo = new THREE.SphereGeometry(data.scale[0], 16, 16);
+            else if (data.shape === "cylinder") geo = new THREE.CylinderGeometry(data.scale[0], data.scale[0], data.scale[1], 16);
+
+            let mat;
+            if (data.face) mat = new THREE.MeshBasicMaterial({ map: createFaceTexture(data.face) });
+            else mat = new THREE.MeshBasicMaterial({ color: data.color });
+
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(...data.pos);
+
+            if (!groups[data.group]) {
+                groups[data.group] = new THREE.Group();
+                scene.add(groups[data.group]);
+            }
+            groups[data.group].add(mesh);
+        }
+
+        SCENE_DATA.scene.forEach(buildShape);
+
+        // TIMELINE ENGINE
+        let currentTime = 0;
+        let isPlaying = false;
+        const subtitleEl = document.getElementById('subtitle');
+        const statusEl = document.getElementById('status');
+        const clock = new THREE.Clock();
+        const originalPositions = {};
+        const originalScales = {};
+
+        Object.keys(groups).forEach(id => {
+            originalPositions[id] = groups[id].position.clone();
+            originalScales[id] = groups[id].scale.clone();
+        });
+
+        window.startRender = function() {
+            currentTime = 0;
+            isPlaying = true;
+            statusEl.innerText = "Rendering...";
+            subtitleEl.style.display = "none";
+            
+            Object.keys(groups).forEach(id => {
+                groups[id].position.copy(originalPositions[id]);
+                groups[id].scale.copy(originalScales[id]);
+            });
+        };
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (isPlaying) {
+                const delta = clock.getDelta();
+                currentTime += delta;
+
+                if (currentTime > SCENE_DATA.duration) {
+                    isPlaying = false;
+                    statusEl.innerText = "Finished";
+                    subtitleEl.style.display = "none";
+                }
+
+                SCENE_DATA.timeline.forEach(event => {
+                    if (event.action === "subtitle" && currentTime >= event.time && currentTime <= event.time + 0.1) {
+                        subtitleEl.innerText = event.text;
+                        subtitleEl.style.display = "block";
+                    }
+
+                    if (event.duration && currentTime >= event.time && currentTime <= event.time + event.duration) {
+                        const progress = (currentTime - event.time) / event.duration;
+                        const targetGroup = groups[event.target];
+
+                        if (targetGroup) {
+                            if (event.action === "move_group") {
+                                const startX = originalPositions[event.target].x;
+                                const startY = originalPositions[event.target].y;
+                                const startZ = originalPositions[event.target].z;
+                                
+                                targetGroup.position.x = THREE.MathUtils.lerp(startX, startX + (event.offsetX || 0), progress);
+                                targetGroup.position.y = THREE.MathUtils.lerp(startY, startY + (event.offsetY || 0), progress);
+                                targetGroup.position.z = THREE.MathUtils.lerp(startZ, startZ + (event.offsetZ || 0), progress);
+                                
+                                targetGroup.position.y += Math.abs(Math.sin(currentTime * 15)) * 0.1;
+                            }
+                            if (event.action === "scale_group") {
+                                const newScale = THREE.MathUtils.lerp(1, event.scaleMultiplier, progress);
+                                targetGroup.scale.set(newScale, newScale, newScale);
+                            }
+                        }
+                    }
+                });
+            }
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
