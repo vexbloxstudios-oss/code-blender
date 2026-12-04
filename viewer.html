@@ -29,8 +29,39 @@
         import * as THREE from 'three';
         import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-        // PASTE YOUR SCENE DATA HERE
-        const SCENE_DATA = { /* Paste the chaotic JSON here */ };
+        const SCENE_DATA = {
+            "camera": { "position": [0, 4, 12], "lookAt": [0, 2, 0] },
+            "duration": 7.0,
+            "scene": [
+                { "group": "world", "shape": "plane", "color": "#333333", "pos": [0, 0, 0], "scale": [40, 40, 1] },
+                { "group": "bg", "shape": "box", "color": "#2a2a2a", "pos": [-6, 3, -5], "scale": [4, 6, 4] },
+                { "group": "bg", "shape": "box", "color": "#2a2a2a", "pos": [6, 2, -4], "scale": [3, 4, 3] },
+                { "group": "bg", "shape": "box", "color": "#1a1a1a", "pos": [-2, 4, -8], "scale": [5, 8, 3] },
+                { "group": "fire", "shape": "box", "color": "#ff4500", "pos": [-4, 1, -2], "scale": [1, 1, 1] },
+                { "group": "fire", "shape": "box", "color": "#ffa500", "pos": [3, 0.5, -1], "scale": [1.5, 0.5, 1.5] },
+                { "group": "fire", "shape": "sphere", "color": "#ffff00", "pos": [-5, 2, -4], "scale": [0.8, 0.8, 0.8] },
+                { "group": "monster", "shape": "box", "color": "#800080", "pos": [2, 15, -2], "scale": [4, 4, 4] },
+                { "group": "monster", "shape": "box", "color": "#800080", "pos": [2, 17, -2], "scale": [2, 2, 2] },
+                { "group": "monster", "shape": "rounded_box", "color": "#ff0000", "pos": [2, 17, -0.5], "scale": [0.8, 0.8, 0.8], "face": "angry" },
+                { "group": "hero", "shape": "box", "color": "#0000ff", "pos": [-1, 1, 2], "scale": [0.8, 1.5, 0.5] }, 
+                { "group": "hero", "shape": "box", "color": "#0000ff", "pos": [-1.5, 1, 2], "scale": [0.3, 1, 0.3] }, 
+                { "group": "hero", "shape": "box", "color": "#0000ff", "pos": [-0.5, 1, 2], "scale": [0.3, 1, 0.3] }, 
+                { "group": "hero", "shape": "rounded_box", "color": "#fcdbb5", "pos": [-1, 2, 2], "scale": [0.6, 0.6, 0.6], "face": "smile" }, 
+                { "group": "hero", "shape": "box", "color": "#222222", "pos": [-1, 2.4, 2], "scale": [0.65, 0.2, 0.65] }, 
+                { "group": "shockwave", "shape": "cylinder", "color": "#ffffff", "pos": [2, 0.1, -2], "scale": [1, 0.1, 1] }
+            ],
+            "timeline": [
+                { "time": 0.0, "action": "subtitle", "text": "RUN!" },
+                { "time": 0.5, "action": "move_group", "target": "hero", "offsetX": -5, "offsetZ": 4, "duration": 2.0 },
+                { "time": 1.5, "action": "move_group", "target": "monster", "offsetY": -13.5, "duration": 1.5 },
+                { "time": 3.0, "action": "subtitle", "text": "IMPACT!" },
+                { "time": 3.0, "action": "move_group", "target": "world", "offsetY": -0.5, "duration": 0.2 },
+                { "time": 3.2, "action": "move_group", "target": "world", "offsetY": 0.5, "duration": 0.2 },
+                { "time": 3.0, "action": "scale_group", "target": "shockwave", "scaleMultiplier": 15, "duration": 2.0 },
+                { "time": 3.0, "action": "move_group", "target": "fire", "offsetY": 2, "duration": 3.0 },
+                { "time": 4.5, "action": "subtitle", "text": "GAME OVER" }
+            ]
+        };
 
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x393939);
@@ -38,6 +69,7 @@
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.body.appendChild(renderer.domElement);
+        const subtitleEl = document.getElementById('subtitle');
 
         function createFaceTexture(type) {
             const canvas = document.createElement('canvas');
@@ -45,16 +77,29 @@
             const ctx = canvas.getContext('2d');
             ctx.fillStyle = '#fcdbb5'; ctx.fillRect(0, 0, 512, 512);
             ctx.strokeStyle = '#000'; ctx.fillStyle = '#000';
-            if (type === "angry") { /* Draw angry face */ }
-            else if (type === "smile") { /* Draw smile */ }
+            if (type === "angry") {
+                ctx.lineWidth = 12;
+                ctx.beginPath(); ctx.moveTo(100, 150); ctx.lineTo(200, 200); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(412, 150); ctx.lineTo(312, 200); ctx.stroke();
+                ctx.beginPath(); ctx.arc(160, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(352, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(200, 400); ctx.lineTo(256, 360); ctx.lineTo(312, 400); ctx.stroke();
+            } else if (type === "smile") {
+                ctx.lineWidth = 10;
+                ctx.beginPath(); ctx.arc(160, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(352, 250, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(256, 350, 60, 0, Math.PI); ctx.stroke();
+            }
             return new THREE.CanvasTexture(canvas);
         }
 
         const groups = {};
-        function buildShape(data) {
+        SCENE_DATA.scene.forEach(data => {
             let geo;
             if (data.shape === "box") geo = new THREE.BoxGeometry(...data.scale);
             else if (data.shape === "rounded_box") geo = new RoundedBoxGeometry(data.scale[0], data.scale[1], data.scale[2], 4, 0.1);
+            else if (data.shape === "sphere") geo = new THREE.SphereGeometry(data.scale[0], 16, 16);
+            else if (data.shape === "cylinder") geo = new THREE.CylinderGeometry(data.scale[0], data.scale[0], data.scale[1], 16);
             else if (data.shape === "plane") geo = new THREE.PlaneGeometry(data.scale[0], data.scale[1]);
 
             let mat = data.face ? new THREE.MeshBasicMaterial({ map: createFaceTexture(data.face) }) : new THREE.MeshBasicMaterial({ color: data.color, side: THREE.DoubleSide });
@@ -64,37 +109,53 @@
 
             if (!groups[data.group]) { groups[data.group] = new THREE.Group(); scene.add(groups[data.group]); }
             groups[data.group].add(mesh);
-        }
+        });
 
-        SCENE_DATA.scene.forEach(buildShape);
         camera.position.set(...SCENE_DATA.camera.position);
         camera.lookAt(...SCENE_DATA.camera.lookAt);
 
-        let currentTime = 0;
-        let isPlaying = true;
-        const clock = new THREE.Clock();
+        const originalPositions = {};
+        const originalScales = {};
+        Object.keys(groups).forEach(id => {
+            originalPositions[id] = groups[id].position.clone();
+            originalScales[id] = groups[id].scale.clone();
+        });
 
-        // EXPOSE THE RENDER LOOP TO THE SERVER
-        window.renderFrame = function(time) {
-            currentTime = time;
-            if (currentTime > SCENE_DATA.duration) return true; // Finished
+        window.renderFrame = function(currentTime) {
+            if (currentTime > SCENE_DATA.duration) return true;
 
             SCENE_DATA.timeline.forEach(event => {
+                if (event.action === "subtitle" && currentTime >= event.time && currentTime <= event.time + 0.1) {
+                    subtitleEl.innerText = event.text;
+                    subtitleEl.style.display = "block";
+                }
+
                 if (event.duration && currentTime >= event.time && currentTime <= event.time + event.duration) {
                     const progress = (currentTime - event.time) / event.duration;
                     const targetGroup = groups[event.target];
-                    if (targetGroup && event.action === "move_group") {
-                        // Assuming offsetX/Y/Z
-                        targetGroup.position.x += (event.offsetX || 0) / (event.duration * 60);
-                        targetGroup.position.y += (event.offsetY || 0) / (event.duration * 60);
-                        targetGroup.position.z += (event.offsetZ || 0) / (event.duration * 60);
+
+                    if (targetGroup) {
+                        if (event.action === "move_group") {
+                            const startX = originalPositions[event.target].x;
+                            const startY = originalPositions[event.target].y;
+                            const startZ = originalPositions[event.target].z;
+                            
+                            targetGroup.position.x = THREE.MathUtils.lerp(startX, startX + (event.offsetX || 0), progress);
+                            targetGroup.position.y = THREE.MathUtils.lerp(startY, startY + (event.offsetY || 0), progress);
+                            targetGroup.position.z = THREE.MathUtils.lerp(startZ, startZ + (event.offsetZ || 0), progress);
+                        }
+                        if (event.action === "scale_group") {
+                            const newScale = THREE.MathUtils.lerp(1, event.scaleMultiplier, progress);
+                            targetGroup.scale.set(newScale, newScale, newScale);
+                        }
                     }
                 }
             });
             renderer.render(scene, camera);
-            return false; // Not finished
+            return false; 
         };
 
+        // Tell the server we are ready
         window.isEngineReady = true;
     </script>
 </body>
