@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Headless Viewer</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #393939; }
+        canvas { display: block; }
+        #subtitle {
+            position: absolute; bottom: 15%; width: 100%; text-align: center;
+            font-family: 'Arial Black', sans-serif; font-size: 8vw; color: white;
+            text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+            pointer-events: none; display: none; z-index: 5;
+        }
+    </style>
+</head>
+<body>
+    <div id="subtitle"></div>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+        // PASTE YOUR SCENE DATA HERE
+        const SCENE_DATA = { /* Paste the chaotic JSON here */ };
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x393939);
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        function createFaceTexture(type) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fcdbb5'; ctx.fillRect(0, 0, 512, 512);
+            ctx.strokeStyle = '#000'; ctx.fillStyle = '#000';
+            if (type === "angry") { /* Draw angry face */ }
+            else if (type === "smile") { /* Draw smile */ }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        const groups = {};
+        function buildShape(data) {
+            let geo;
+            if (data.shape === "box") geo = new THREE.BoxGeometry(...data.scale);
+            else if (data.shape === "rounded_box") geo = new RoundedBoxGeometry(data.scale[0], data.scale[1], data.scale[2], 4, 0.1);
+            else if (data.shape === "plane") geo = new THREE.PlaneGeometry(data.scale[0], data.scale[1]);
+
+            let mat = data.face ? new THREE.MeshBasicMaterial({ map: createFaceTexture(data.face) }) : new THREE.MeshBasicMaterial({ color: data.color, side: THREE.DoubleSide });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(...data.pos);
+            if (data.shape === "plane") mesh.rotation.x = -Math.PI / 2;
+
+            if (!groups[data.group]) { groups[data.group] = new THREE.Group(); scene.add(groups[data.group]); }
+            groups[data.group].add(mesh);
+        }
+
+        SCENE_DATA.scene.forEach(buildShape);
+        camera.position.set(...SCENE_DATA.camera.position);
+        camera.lookAt(...SCENE_DATA.camera.lookAt);
+
+        let currentTime = 0;
+        let isPlaying = true;
+        const clock = new THREE.Clock();
+
+        // EXPOSE THE RENDER LOOP TO THE SERVER
+        window.renderFrame = function(time) {
+            currentTime = time;
+            if (currentTime > SCENE_DATA.duration) return true; // Finished
+
+            SCENE_DATA.timeline.forEach(event => {
+                if (event.duration && currentTime >= event.time && currentTime <= event.time + event.duration) {
+                    const progress = (currentTime - event.time) / event.duration;
+                    const targetGroup = groups[event.target];
+                    if (targetGroup && event.action === "move_group") {
+                        // Assuming offsetX/Y/Z
+                        targetGroup.position.x += (event.offsetX || 0) / (event.duration * 60);
+                        targetGroup.position.y += (event.offsetY || 0) / (event.duration * 60);
+                        targetGroup.position.z += (event.offsetZ || 0) / (event.duration * 60);
+                    }
+                }
+            });
+            renderer.render(scene, camera);
+            return false; // Not finished
+        };
+
+        window.isEngineReady = true;
+    </script>
+</body>
+</html>
